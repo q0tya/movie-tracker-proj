@@ -1,0 +1,64 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables
+.env
+*.env
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Temporary files
+nul
+*.tmp
+*.temp
+
+# .NET Backend
+backend/bin/
+backend/obj/
+backend/.vs/
+backend/*.user
+backend/*.suo
+backend/.vscode/
+backend/Properties/
+
+# Database
+*.db
+*.sqlite
+
+# Coverage
+coverage/
+*.lcov
+
+# Artifacts
+.gemini/
+
+# Guide files (для себя, не для GitHub)
+FRONTEND_GUIDE.md
+BACKEND_GUIDE.md
+GITHUB_UPLOAD_GUIDE.md
+GITHUB_SETUP.md
+QUICK_GITHUB_GUIDE.md
+LAB_WORKS_REPORT.md
+backend/BACKEND_GUIDE.md
