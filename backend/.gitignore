@@ -1,0 +1,22 @@
+# .NET Build
+bin/
+obj/
+.vs/
+
+# User-specific files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build logs
+*.log
+build_log*.txt
+
+# Environment variables  
+.env
+!.env.example
+
+# Temporary files
+nul
+*.tmp
