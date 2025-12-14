@@ -3,7 +3,7 @@ import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-d
 import './App.css';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { movieService } from './services/movieService';
-import { trackerService } from './services/trackerService';
+import { useTracker } from './hooks/useTracker';
 import LoginPage from './pages/LoginPage';
 import HomePage from './pages/HomePage';
 import ProfilePage from './pages/ProfilePage';
@@ -14,71 +14,41 @@ function AppContent() {
   const { user, loading: authLoading } = useAuth();
   const [movies, setMovies] = useState([]);
   const [searchValue, setSearchValue] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [movieList, setMovieList] = useState([]);
+  const [isSearching, setIsSearching] = useState(false); // Renamed from loading to avoid conflict
   const [randomPage, setRandomPage] = useState(1);
 
-  // Загрузка фильмов из трекера при входе
-  useEffect(() => {
-    const fetchTrackerMovies = async () => {
-      if (!user) {
-        setMovieList([]);
-        return;
-      }
-      try {
-        const items = await trackerService.getAll();
-        setMovieList(items);
-      } catch (error) {
-        console.error('Failed to fetch tracker movies:', error);
-      }
-    };
-    fetchTrackerMovies();
-  }, [user]);
+  // Custom Hook for Tracker Logic (SRP)
+  const {
+    movieList,
+    addToTracker,
+    deleteFromTracker,
+    updateStatus
+  } = useTracker(user);
 
-  // Добавить фильм в трекер
+  // Wrappers for UI interactions to handle alerts
   const handleAddToTracker = async (movie) => {
-    if (movieList.some(m => m.movie_id === movie.id)) return;
-    try {
-      const newItem = await trackerService.add(movie);
-      setMovieList([...movieList, newItem]);
-    } catch (error) {
-      console.error('Failed to add movie to tracker:', error);
-      alert(error.response?.data?.error || 'Failed to add movie');
-    }
+    const result = await addToTracker(movie);
+    if (result && !result.success) alert(result.error);
   };
 
-  // Удалить фильм из трекера
   const handleDeleteFromTracker = async (id) => {
-    try {
-      await trackerService.delete(id);
-      setMovieList(movieList.filter(m => m.id !== id));
-    } catch (error) {
-      console.error('Failed to delete movie:', error);
-      alert(error.response?.data?.error || 'Ошибка при удалении фильма');
-    }
+    const result = await deleteFromTracker(id);
+    if (result && !result.success) alert(result.error);
   };
 
-  // Изменить статус фильма
   const handleChangeStatus = async (id, newStatus) => {
-    try {
-      const updatedItem = await trackerService.update(id, { status: newStatus });
-      setMovieList(movieList.map(m => m.id === id ? updatedItem : m));
-    } catch (error) {
-      console.error('Failed to update movie status:', error);
-      alert(error.response?.data?.error || 'Ошибка при обновлении статуса');
-    }
+    const result = await updateStatus(id, newStatus);
+    if (result && !result.success) alert(result.error);
   };
 
   // Поиск фильмов или загрузка популярных
   const getMovies = async (searchTerm, randomPageNum = null) => {
-    setLoading(true);
+    setIsSearching(true);
     try {
       let results = [];
       if (searchTerm.trim()) {
-        // Поиск по запросу
         results = await movieService.search(searchTerm);
       } else {
-        // Популярные фильмы
         const pageNum = randomPageNum || randomPage;
         results = await movieService.getPopular(pageNum);
       }
@@ -87,7 +57,7 @@ function AppContent() {
       console.error('Failed to fetch movies:', error);
       setMovies([]);
     } finally {
-      setLoading(false);
+      setIsSearching(false);
     }
   };
 
@@ -133,7 +103,7 @@ function AppContent() {
                 movies={movies}
                 searchValue={searchValue}
                 setSearchValue={setSearchValue}
-                loading={loading}
+                loading={isSearching}
                 onAddToTracker={handleAddToTracker}
                 movieList={movieList}
                 onResetSearch={handleResetSearch}

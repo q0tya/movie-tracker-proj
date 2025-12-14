@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MovieTracker.Backend.DTOs;
-using MovieTracker.Backend.Services;
+using MovieTracker.Backend.Interfaces;
 
 namespace MovieTracker.Backend.Controllers;
 
@@ -11,9 +11,9 @@ namespace MovieTracker.Backend.Controllers;
 [Route("api/tracker")]
 public class TrackerController : ControllerBase
 {
-    private readonly TrackerService _service;
+    private readonly ITrackerService _service;
 
-    public TrackerController(TrackerService service)
+    public TrackerController(ITrackerService service)
     {
         _service = service;
     }
@@ -28,8 +28,10 @@ public class TrackerController : ControllerBase
     public async Task<IActionResult> GetTrackerItems([FromQuery] string? status, [FromQuery] string? sortBy)
     {
         var userId = GetUserId();
-        var items = await _service.GetItemsAsync(userId, status, sortBy);
-        return Ok(new { movies = items });
+        var result = await _service.GetItemsAsync(userId, status, sortBy);
+        
+        // Even if empty, it's a success
+        return Ok(new { movies = result.Data });
     }
 
     // Добавить фильм в трекер
@@ -37,14 +39,14 @@ public class TrackerController : ControllerBase
     public async Task<IActionResult> AddTrackerItem([FromBody] TrackerItemDto dto)
     {
         var userId = GetUserId();
-        var (success, message, item) = await _service.AddItemAsync(userId, dto);
+        var result = await _service.AddItemAsync(userId, dto);
 
-        if (!success)
+        if (!result.IsSuccess)
         {
-            return BadRequest(new { message });
+            return BadRequest(new { message = result.Message });
         }
 
-        return Ok(new { message, movie = item });
+        return Ok(new { message = result.Message, movie = result.Data });
     }
 
     // Обновить статус/рейтинг фильма
@@ -52,28 +54,28 @@ public class TrackerController : ControllerBase
     public async Task<IActionResult> UpdateTrackerItem(int id, [FromBody] UpdateTrackerItemDto dto)
     {
         var userId = GetUserId();
-        var (success, message, item) = await _service.UpdateItemAsync(id, userId, dto);
+        var result = await _service.UpdateItemAsync(id, userId, dto);
 
-        if (!success)
+        if (!result.IsSuccess)
         {
-            return NotFound(new { message });
+            return NotFound(new { message = result.Message });
         }
 
-        return Ok(new { message, movie = item });
+        return Ok(new { message = result.Message, movie = result.Data });
     }
 
     [HttpDelete("{id}")]
     public async Task<IActionResult> DeleteTrackerItem(int id)
     {
         var userId = GetUserId();
-        var (success, message) = await _service.DeleteItemAsync(id, userId);
+        var result = await _service.DeleteItemAsync(id, userId);
 
-        if (!success)
+        if (!result.IsSuccess)
         {
-            return NotFound(new { message });
+            return NotFound(new { message = result.Message });
         }
 
-        return Ok(new { message });
+        return Ok(new { message = result.Message });
     }
 
     [HttpGet("stats")]

@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using MovieTracker.Backend.Data;
-using MovieTracker.Backend.Models;
+using MovieTracker.Backend.DTOs;
+using MovieTracker.Backend.Interfaces;
+using System.Security.Claims;
 
 namespace MovieTracker.Backend.Controllers;
 
@@ -10,85 +10,44 @@ namespace MovieTracker.Backend.Controllers;
 [Route("api")]
 public class AuthController : ControllerBase
 {
-    private readonly AppDbContext _context;
+    private readonly IAuthService _authService;
 
-    public AuthController(AppDbContext context)
+    public AuthController(IAuthService authService)
     {
-        _context = context;
+        _authService = authService;
     }
 
     [HttpPost("register")]
-    public async Task<IActionResult> Register([FromBody] RegisterRequest request)
+    public async Task<IActionResult> Register([FromBody] RegisterRequestDto request)
     {
-        // Валидация никнейма
-        if (string.IsNullOrWhiteSpace(request.Nickname))
+        var (success, message, user) = await _authService.RegisterAsync(request);
+
+        if (!success)
         {
-            return BadRequest(new { message = "Никнейм не может быть пустым" });
+            return BadRequest(new { message });
         }
-
-        // Валидация пароля по стандартам безопасности
-        if (request.Password.Length < 8)
-        {
-            return BadRequest(new { message = "Пароль должен содержать минимум 8 символов" });
-        }
-
-        if (!System.Text.RegularExpressions.Regex.IsMatch(request.Password, @"[A-Z]"))
-        {
-            return BadRequest(new { message = "Пароль должен содержать хотя бы одну заглавную букву" });
-        }
-
-        if (!System.Text.RegularExpressions.Regex.IsMatch(request.Password, @"[a-z]"))
-        {
-            return BadRequest(new { message = "Пароль должен содержать хотя бы одну строчную букву" });
-        }
-
-        if (!System.Text.RegularExpressions.Regex.IsMatch(request.Password, @"[0-9]"))
-        {
-            return BadRequest(new { message = "Пароль должен содержать хотя бы одну цифру" });
-        }
-
-        if (!System.Text.RegularExpressions.Regex.IsMatch(request.Password, @"[!@#$%^&*()_+\-=\[\]{};':""\\|,.<>\/?]"))
-        {
-            return BadRequest(new { message = "Пароль должен содержать хотя бы один спецсимвол (!@#$%^&* и т.д.)" });
-        }
-
-        // Проверка на существующего пользователя
-        if (await _context.Users.AnyAsync(u => u.Nickname == request.Nickname))
-        {
-            return BadRequest(new { message = "Пользователь с таким никнеймом уже существует" });
-        }
-
-        var user = new User
-        {
-            Nickname = request.Nickname,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password),
-            CreatedAt = DateTime.UtcNow
-        };
-
-        _context.Users.Add(user);
-        await _context.SaveChangesAsync();
 
         return Ok(new
         {
-            message = "Пользователь успешно зарегистрирован",
-            user = new { user.Id, user.Nickname, user.CreatedAt }
+            message,
+            user
         });
     }
 
     [HttpPost("login")]
-    public async Task<IActionResult> Login([FromBody] LoginRequest request)
+    public async Task<IActionResult> Login([FromBody] LoginRequestDto request)
     {
-        var user = await _context.Users.SingleOrDefaultAsync(u => u.Nickname == request.Nickname);
+        var (success, message, user) = await _authService.LoginAsync(request);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (!success)
         {
-            return Unauthorized(new { message = "Неверный никнейм или пароль" });
+            return Unauthorized(new { message });
         }
 
         return Ok(new
         {
-            message = "Авторизация успешна",
-            user = new { user.Id, user.Nickname, user.CreatedAt }
+            message,
+            user
         });
     }
 
@@ -96,35 +55,24 @@ public class AuthController : ControllerBase
     [HttpGet("user")]
     public async Task<IActionResult> GetCurrentUser()
     {
-        var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null)
         {
             return Unauthorized(new { message = "Не авторизован" });
         }
 
-        var userId = int.Parse(userIdClaim.Value);
-        var user = await _context.Users.FindAsync(userId);
+        if (!int.TryParse(userIdClaim.Value, out int userId))
+        {
+             return Unauthorized(new { message = "Invalid User ID" });
+        }
+
+        var user = await _authService.GetUserAsync(userId);
 
         if (user == null)
         {
             return NotFound(new { message = "Пользователь не найден" });
         }
 
-        return Ok(new
-        {
-            user = new { user.Id, user.Nickname, user.CreatedAt }
-        });
+        return Ok(new { user });
     }
-}
-
-public class RegisterRequest
-{
-    public string Nickname { get; set; } = string.Empty;
-    public string Password { get; set; } = string.Empty;
-}
-
-public class LoginRequest
-{
-    public string Nickname { get; set; } = string.Empty;
-    public string Password { get; set; } = string.Empty;
 }

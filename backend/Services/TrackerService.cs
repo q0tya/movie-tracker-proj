@@ -1,19 +1,23 @@
+using MovieTracker.Backend.Common;
 using MovieTracker.Backend.DTOs;
 using MovieTracker.Backend.Interfaces;
 using MovieTracker.Backend.Models;
+using MovieTracker.Backend.Services.Sorters;
 
 namespace MovieTracker.Backend.Services;
 
-public class TrackerService
+public class TrackerService : ITrackerService
 {
     private readonly ITrackerRepository _repository;
+    private readonly IEnumerable<ITrackerSorter> _sorters;
 
-    public TrackerService(ITrackerRepository repository)
+    public TrackerService(ITrackerRepository repository, IEnumerable<ITrackerSorter> sorters)
     {
         _repository = repository;
+        _sorters = sorters;
     }
 
-    public async Task<List<TrackerItem>> GetItemsAsync(int userId, string? status, string? sortBy)
+    public async Task<Result<List<TrackerItem>>> GetItemsAsync(int userId, string? status, string? sortBy)
     {
         var items = await _repository.GetAllAsync(userId);
 
@@ -22,19 +26,19 @@ public class TrackerService
             items = items.Where(t => t.Status == status).ToList();
         }
 
-        return sortBy switch
-        {
-            "rating" => items.OrderByDescending(t => t.UserRating).ToList(),
-            "date" => items.OrderByDescending(t => t.CreatedAt).ToList(),
-            _ => items.OrderByDescending(t => t.CreatedAt).ToList()
-        };
+        var sorter = _sorters.FirstOrDefault(s => s.CanSort(sortBy)) 
+                     ?? _sorters.First(s => s is DefaultSorter);
+
+        items = sorter.Sort(items);
+
+        return Result<List<TrackerItem>>.Success(items);
     }
 
-    public async Task<(bool success, string message, TrackerItem? item)> AddItemAsync(int userId, TrackerItemDto dto)
+    public async Task<Result<TrackerItem>> AddItemAsync(int userId, TrackerItemDto dto)
     {
         if (await _repository.ExistsAsync(userId, dto.MovieId))
         {
-            return (false, "Фильм уже добавлен", null);
+            return Result<TrackerItem>.Failure("Фильм уже добавлен");
         }
 
         var item = new TrackerItem
@@ -54,21 +58,20 @@ public class TrackerService
         };
 
         var addedItem = await _repository.AddAsync(item);
-        return (true, "Фильм успешно добавлен в трекер", addedItem);
+        return Result<TrackerItem>.Success(addedItem, "Фильм успешно добавлен в трекер");
     }
 
-    public async Task<(bool success, string message, TrackerItem? item)> UpdateItemAsync(int id, int userId, UpdateTrackerItemDto dto)
+    public async Task<Result<TrackerItem>> UpdateItemAsync(int id, int userId, UpdateTrackerItemDto dto)
     {
         var item = await _repository.GetByIdAsync(id, userId);
         if (item == null)
         {
-            return (false, "Фильм не найден", null);
+            return Result<TrackerItem>.Failure("Фильм не найден");
         }
 
         if (dto.Status != null)
         {
             await _repository.UpdateStatusAsync(id, userId, dto.Status);
-            // Обновляем объект в памяти для возврата
             item.Status = dto.Status;
         }
 
@@ -90,19 +93,19 @@ public class TrackerService
             await _repository.UpdateAsync(item);
         }
 
-        return (true, "Фильм успешно обновлён", item);
+        return Result<TrackerItem>.Success(item, "Фильм успешно обновлён");
     }
 
-    public async Task<(bool success, string message)> DeleteItemAsync(int id, int userId)
+    public async Task<Result> DeleteItemAsync(int id, int userId)
     {
         var item = await _repository.GetByIdAsync(id, userId);
         if (item == null)
         {
-            return (false, "Фильм не найден");
+            return Result.Failure("Фильм не найден");
         }
 
         await _repository.DeleteAsync(id, userId);
-        return (true, "Фильм успешно удалён из трекера");
+        return Result.Success("Фильм успешно удалён из трекера");
     }
 
     public async Task<(int watchedCount, double averageRating)> GetStatsAsync(int userId)

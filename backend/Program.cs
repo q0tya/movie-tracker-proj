@@ -7,6 +7,7 @@ using MovieTracker.Backend.Data;
 using MovieTracker.Backend.Interfaces;
 using MovieTracker.Backend.Repositories;
 using MovieTracker.Backend.Services;
+using MovieTracker.Backend.Services.Sorters;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,13 +31,25 @@ builder.Configuration["ConnectionStrings:DefaultConnection"] = connectionString;
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
-// Регистрируем Репозиторий и Сервис
+// --- РЕГИСТРАЦИЯ ЗАВИСИМОСТЕЙ (DI) ---
+
+// 1. Репозитории
+builder.Services.AddScoped<IUserRepository, EfUserRepository>();
+
 // Используем EfTrackerRepository по умолчанию для Лабы 5 (EF)
 // Если нужно протестировать Лабу 4 (SQL) - поменять коменты местами EfTrackerRepository и SqlTrackerRepository
 builder.Services.AddScoped<ITrackerRepository, EfTrackerRepository>();
 // builder.Services.AddScoped<ITrackerRepository, SqlTrackerRepository>();
 
-builder.Services.AddScoped<TrackerService>();
+// 2. Сервисы
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<ITrackerService, TrackerService>();
+builder.Services.AddHttpClient<ITmdbService, TmdbService>();
+
+// Sorters (Strategy Pattern)
+builder.Services.AddScoped<ITrackerSorter, RatingSorter>();
+builder.Services.AddScoped<ITrackerSorter, DateSorter>();
+builder.Services.AddScoped<ITrackerSorter, DefaultSorter>();
 
 // CORS для фронтенда
 builder.Services.AddCors(options =>

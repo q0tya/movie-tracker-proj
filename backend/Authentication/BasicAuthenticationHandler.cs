@@ -5,24 +5,24 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using MovieTracker.Backend.Data;
+using MovieTracker.Backend.Interfaces;
 using MovieTracker.Backend.Models;
 
 namespace MovieTracker.Backend.Authentication;
 
 public class BasicAuthenticationHandler : AuthenticationHandler<AuthenticationSchemeOptions>
 {
-    private readonly AppDbContext _context;
+    private readonly IUserRepository _repository;
     private readonly ILogger<BasicAuthenticationHandler> _logger;
 
     public BasicAuthenticationHandler(
         IOptionsMonitor<AuthenticationSchemeOptions> options,
         ILoggerFactory logger,
         UrlEncoder encoder,
-        AppDbContext context)
+        IUserRepository repository)
         : base(options, logger, encoder)
     {
-        _context = context;
+        _repository = repository;
         _logger = logger.CreateLogger<BasicAuthenticationHandler>();
     }
 
@@ -33,7 +33,15 @@ public class BasicAuthenticationHandler : AuthenticationHandler<AuthenticationSc
 
         try
         {
-            var authHeader = AuthenticationHeaderValue.Parse(Request.Headers["Authorization"]);
+            var authHeaderValue = Request.Headers["Authorization"].ToString();
+            if (string.IsNullOrEmpty(authHeaderValue))
+                return AuthenticateResult.Fail("Empty Authorization Header");
+
+            var authHeader = AuthenticationHeaderValue.Parse(authHeaderValue);
+
+            if (authHeader.Parameter == null)
+                return AuthenticateResult.Fail("Invalid Authorization Header Parameter");
+
             var credentialBytes = Convert.FromBase64String(authHeader.Parameter);
             var credentials = Encoding.UTF8.GetString(credentialBytes).Split(new[] { ':' }, 2);
             var username = credentials[0];
@@ -41,7 +49,7 @@ public class BasicAuthenticationHandler : AuthenticationHandler<AuthenticationSc
 
             _logger.LogInformation($"Attempting login for user: {username}");
 
-            User? user = await _context.Users.SingleOrDefaultAsync(x => x.Nickname == username);
+            User? user = await _repository.GetByNicknameAsync(username);
 
             if (user == null)
             {
