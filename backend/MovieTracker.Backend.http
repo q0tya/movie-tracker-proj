@@ -1,0 +1,6 @@
+@MovieTracker.Backend_HostAddress = http://localhost:5219
+
+GET {{MovieTracker.Backend_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
